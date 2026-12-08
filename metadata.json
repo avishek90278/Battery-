@@ -1,0 +1,6 @@
+{
+  "name": "ThermoPulse AI",
+  "description": "Shizuku-first hardware telemetry, dual-SIM modem heat monitor, real active cooling, and Gemini AI thermal diagnostics suite for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

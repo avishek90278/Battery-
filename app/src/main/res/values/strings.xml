@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">ThermoPulse AI</string>
+    <string name="tab_pulse">Pulse</string>
+    <string name="tab_modem">Modem</string>
+    <string name="tab_processes">Processes</string>
+    <string name="tab_cooler">Cooler</string>
+    <string name="tab_ai_doctor">AI Doctor</string>
+    <string name="shizuku_connected">Shizuku UID 2000 Active</string>
+    <string name="shizuku_connect_pill">Connect Shizuku</string>
+    <string name="setup_checklist_title">Hardware Access Checklist</string>
+    <string name="setup_checklist_subtitle">Unlock UID 2000 hardware thermal sensors, dual-SIM RF metrics, and real cooling commands.</string>
+    <string name="notification_channel_telemetry">Live Hardware Telemetry</string>
+    <string name="notification_channel_thermal_alert">Auto-Thermal Guard Alerts</string>
+    <string name="action_turbo_cooldown">Turbo Cooldown</string>
+    <string name="action_quick_cool">Quick Cool</string>
+    <string name="action_run_diagnosis">Run Deep Diagnosis</string>
+    <string name="hud_toggle_label">Floating Telemetry HUD</string>
+</resources>
