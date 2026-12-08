@@ -1,0 +1,142 @@
+# Codemagic CI/CD configuration for ThermoPulse AI (Android)
+# Uses `mac_mini_m2` so all workflows work on Codemagic's free tier (500 min/month, no billing required).
+
+definitions:
+  environment_defaults: &env_defaults
+    java: 17
+    vars:
+      GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+
+  cache_defaults: &cache_defaults
+    cache_paths:
+      - $HOME/.gradle/caches
+      - $HOME/.gradle/wrapper
+
+  scripts:
+    - &setup_sdk_and_wrapper
+      name: Set up Android SDK licenses & Gradle wrapper
+      script: |
+        set -euo pipefail
+        export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+        chmod +x ./gradlew
+        yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+        "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+          "platforms;android-35" \
+          "platforms;android-36" \
+          "build-tools;35.0.0" \
+          "build-tools;36.0.0" || true
+
+    - &ensure_debug_keystore
+      name: Ensure debug.keystore exists
+      script: |
+        set -euo pipefail
+        if [ ! -f "$CM_BUILD_DIR/debug.keystore" ]; then
+          keytool -genkeypair -v \
+            -keystore "$CM_BUILD_DIR/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+        fi
+
+workflows:
+  # ---------------------------------------------------------------------------
+  # 1. Unit & Robolectric Tests Workflow
+  # ---------------------------------------------------------------------------
+  android-tests:
+    name: ThermoPulse AI - Run Unit Tests
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    cache: *cache_defaults
+    environment:
+      <<: *env_defaults
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: false
+    scripts:
+      - *setup_sdk_and_wrapper
+      - *ensure_debug_keystore
+      - name: Run Debug Unit Tests
+        script: |
+          ./gradlew :app:testDebugUnitTest --stacktrace
+        test_report: app/build/test-results/testDebugUnitTest/TEST-*.xml
+    artifacts:
+      - app/build/reports/tests/testDebugUnitTest/**
+      - app/build/test-results/testDebugUnitTest/*.xml
+
+  # ---------------------------------------------------------------------------
+  # 2. Debug APK Build Workflow (Installable directly on Android devices)
+  # ---------------------------------------------------------------------------
+  android-debug-apk:
+    name: ThermoPulse AI - Build Debug APK
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    cache: *cache_defaults
+    environment:
+      <<: *env_defaults
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - *setup_sdk_and_wrapper
+      - *ensure_debug_keystore
+      - name: Assemble Debug APK
+        script: |
+          ./gradlew :app:assembleDebug --stacktrace
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk
+
+  # ---------------------------------------------------------------------------
+  # 3. Signed Release Android App Bundle (.aab) Workflow
+  # ---------------------------------------------------------------------------
+  android-release-aab:
+    name: ThermoPulse AI - Release Android App Bundle (AAB)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    cache: *cache_defaults
+    environment:
+      <<: *env_defaults
+      # Configure this encrypted variable group in Codemagic UI:
+      #   CM_KEYSTORE_BASE64 -> base64-encoded upload keystore (.jks) with alias "upload"
+      #   STORE_PASSWORD     -> keystore password
+      #   KEY_PASSWORD       -> key password
+      groups:
+        - android_signing
+    scripts:
+      - *setup_sdk_and_wrapper
+      - name: Decode Release Upload Keystore
+        script: |
+          set -euo pipefail
+          if [ -z "${CM_KEYSTORE_BASE64:-}" ]; then
+            echo "ERROR: Set CM_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in Codemagic 'android_signing' group."
+            exit 1
+          fi
+          echo "$CM_KEYSTORE_BASE64" | base64 --decode > "$CM_BUILD_DIR/my-upload-key.jks"
+          echo "KEYSTORE_PATH=$CM_BUILD_DIR/my-upload-key.jks" >> "$CM_ENV"
+      - name: Run Unit Tests Before Release
+        script: |
+          ./gradlew :app:testDebugUnitTest --stacktrace
+        test_report: app/build/test-results/testDebugUnitTest/TEST-*.xml
+      - name: Build Signed Release AAB
+        script: |
+          ./gradlew :app:bundleRelease --stacktrace
+    artifacts:
+      - app/build/outputs/bundle/release/*.aab
+      - app/build/outputs/mapping/release/mapping.txt
+    # Optional: Uncomment after adding GCLOUD_SERVICE_ACCOUNT_CREDENTIALS in Codemagic
+    # publishing:
+    #   google_play:
+    #     credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+    #     track: internal
+    #     submit_as_draft: true
